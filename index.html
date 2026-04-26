@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comic App</title>
+
+<style>
+body{
+margin:0;
+font-family:Arial;
+background:#0d0d0d;
+color:white;
+}
+
+.nav{
+display:flex;
+background:#111;
+}
+
+.nav button{
+flex:1;
+padding:14px;
+border:none;
+background:none;
+color:#aaa;
+}
+
+.nav button.active{
+color:#00ff99;
+}
+
+.screen{
+display:none;
+padding:15px;
+}
+
+.screen.active{
+display:block;
+}
+
+.card{
+background:#161616;
+margin:10px 0;
+padding:12px;
+border-radius:12px;
+}
+
+button{
+padding:8px;
+margin:5px;
+border:none;
+border-radius:8px;
+background:#222;
+color:white;
+}
+</style>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+
+</head>
+
+<body>
+
+<div class="nav">
+<button onclick="show('home',this)" class="active">🏠</button>
+<button onclick="show('collection',this)">📚</button>
+<button onclick="show('profile',this)">👤</button>
+</div>
+
+<!-- HOME -->
+<div id="home" class="screen active">
+<h2>Feed</h2>
+<div id="feed">Loading...</div>
+</div>
+
+<!-- COLLECTION -->
+<div id="collection" class="screen">
+<h2>Meine Sammlung</h2>
+<div id="collectionList"></div>
+</div>
+
+<!-- PROFILE -->
+<div id="profile" class="screen">
+<h2>Login</h2>
+
+<button onclick="login()">🔐 Google Login</button>
+<p id="status">Offline</p>
+
+<div id="admin" style="display:none">
+<h3>Admin Panel</h3>
+<input id="title" placeholder="Titel">
+<input id="pages" placeholder="Seiten">
+<button onclick="addComic()">Hinzufügen</button>
+</div>
+
+</div>
+
+<script>
+
+/* 🔥 FIREBASE CONFIG */
+const firebaseConfig = {
+  apiKey: "AIzaSyD7rATqBEgOi1BMK9kI0Qr5ro825vINx_A",
+  authDomain: "comic-tracker-11dce.firebaseapp.com",
+  projectId: "comic-tracker-11dce",
+  storageBucket: "comic-tracker-11dce.firebasestorage.app",
+  messagingSenderId: "353269603215",
+  appId: "1:353269603215:web:6594986b906d838f0149fa"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const db = firebase.firestore();
+const auth = firebase.auth();
+const provider = new firebase.auth.GoogleAuthProvider();
+
+let user = null;
+let comics = [];
+let collection = [];
+
+const ADMIN = "pepehartmann825@gmail.com";
+
+/* NAV */
+function show(id,btn){
+document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+document.getElementById(id).classList.add("active");
+
+document.querySelectorAll(".nav button").forEach(b=>b.classList.remove("active"));
+btn.classList.add("active");
+}
+
+/* LOGIN */
+function login(){
+auth.signInWithPopup(provider)
+.then(result=>{
+user = result.user.email;
+
+document.getElementById("status").innerText = "👤 " + user;
+
+if(user === ADMIN){
+document.getElementById("admin").style.display = "block";
+}
+
+load();
+})
+.catch(e=>{
+alert("Login Fehler: " + e.message);
+});
+}
+
+/* AUTO LOGIN */
+auth.onAuthStateChanged(u=>{
+if(u){
+user = u.email;
+
+document.getElementById("status").innerText = "👤 " + user;
+
+if(user === ADMIN){
+document.getElementById("admin").style.display = "block";
+}
+
+load();
+}
+});
+
+/* ADD COMIC */
+function addComic(){
+if(!user) return;
+
+db.collection("comics").add({
+title: document.getElementById("title").value,
+pages: document.getElementById("pages").value
+});
+
+load();
+}
+
+/* LOAD */
+function load(){
+db.collection("comics").get().then(snapshot=>{
+comics = [];
+
+snapshot.forEach(doc=>{
+comics.push({
+id: doc.id,
+...doc.data()
+});
+});
+
+render();
+});
+}
+
+/* RENDER */
+function render(){
+
+/* FEED */
+document.getElementById("feed").innerHTML =
+comics.map((c,i)=>`
+<div class="card">
+<h3>${c.title}</h3>
+<p>${c.pages} Seiten</p>
+
+<button onclick="addToCollection(${i})">➕ Sammlung</button>
+
+${user === ADMIN ? `<button onclick="deleteComic(${i})">🗑 Löschen</button>` : ""}
+
+</div>
+`).join("");
+
+/* SAMMLUNG */
+document.getElementById("collectionList").innerHTML =
+collection.map((c,i)=>`
+<div class="card">
+<h3>${c.title}</h3>
+<button onclick="removeFromCollection(${i})">🗑 Entfernen</button>
+</div>
+`).join("");
+}
+
+/* ➕ ADD TO COLLECTION */
+function addToCollection(i){
+collection.push(comics[i]);
+render();
+}
+
+/* 🗑 REMOVE FROM COLLECTION */
+function removeFromCollection(i){
+collection.splice(i,1);
+render();
+}
+
+/* 🗑 DELETE FIRESTORE (ADMIN ONLY) */
+function deleteComic(i){
+
+if(user !== ADMIN){
+alert("Nur Admin darf löschen");
+return;
+}
+
+db.collection("comics")
+.doc(comics[i].id)
+.delete()
+.then(load);
+
+}
+
+load();
+
+</script>
+
+</body>
+</html>
